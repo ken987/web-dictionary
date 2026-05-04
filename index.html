@@ -39,24 +39,66 @@ header.site h1 {
 }
 header.site p { color: var(--sub); font-size: 0.95rem; }
 
-.controls {
-  position: sticky; top: 0; z-index: 100;
-  background: rgba(15,17,21,0.95);
-  backdrop-filter: blur(8px);
+/* 検索バー行：常にsticky */
+.controls-top {
+  position: sticky; top: 0; z-index: 101;
+  background: rgba(15,17,21,0.97);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
-  padding: 16px 24px;
-  display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+  padding: 12px 24px;
+  display: flex; gap: 10px; align-items: center;
 }
 .search {
-  flex: 1; min-width: 240px;
+  flex: 1; min-width: 0;
   background: var(--card); border: 1px solid var(--border); border-radius: 8px;
   padding: 10px 14px; color: var(--text); font-size: 0.95rem;
 }
 .search:focus { outline: none; border-color: var(--accent); }
+
+/* カテゴリボタン：スマホのみ表示 */
+.tabs-toggle {
+  display: none;
+  align-items: center; gap: 5px; flex-shrink: 0;
+  background: var(--card); border: 1px solid var(--border); color: var(--sub);
+  padding: 9px 13px; border-radius: 8px; cursor: pointer; font-size: 0.8rem;
+  white-space: nowrap; transition: border-color .2s, color .2s;
+  user-select: none;
+}
+.tabs-toggle:hover { border-color: var(--accent); color: var(--text); }
+.tabs-toggle.open { border-color: var(--accent); color: var(--text); }
+.tabs-toggle-arrow {
+  display: inline-block; font-size: 0.7rem; line-height: 1;
+  transition: transform .35s cubic-bezier(.4,0,.2,1);
+}
+.tabs-toggle.open .tabs-toggle-arrow { transform: rotate(180deg); }
+
+/* タブエリア共通 */
+.tabs-wrap {
+  background: rgba(15,17,21,0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  max-height: 600px;
+  opacity: 1;
+  padding: 10px 24px 14px;
+  transition: max-height .4s cubic-bezier(.4,0,.2,1), opacity .3s ease, padding .35s ease;
+}
+/* PC：tabs-wrapもstickyにする（JS側でtopを設定） */
+.tabs-wrap.is-sticky {
+  position: sticky;
+  z-index: 100;
+}
+/* スマホ：折りたたみ時 */
+.tabs-wrap.collapsed {
+  max-height: 0 !important;
+  opacity: 0;
+  padding-top: 0; padding-bottom: 0;
+  border-bottom-color: transparent;
+}
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .tab {
   background: var(--card); border: 1px solid var(--border); color: var(--text);
-  padding: 8px 14px; border-radius: 999px; cursor: pointer; font-size: 0.85rem;
+  padding: 7px 13px; border-radius: 999px; cursor: pointer; font-size: 0.83rem;
   transition: all .2s;
 }
 .tab:hover { border-color: var(--accent); }
@@ -1749,6 +1791,9 @@ footer { text-align: center; padding: 40px 24px; color: var(--sub); font-size: 0
 
 @media (max-width: 600px) {
   header.site h1 { font-size: 1.6rem; }
+  .controls-top { padding: 10px 14px; }
+  .tabs-wrap { padding: 8px 14px 12px; }
+  .tabs-toggle { display: flex; } /* スマホのみ表示 */
   .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
   .card .demo { min-height: 80px; }
 }
@@ -1762,8 +1807,13 @@ footer { text-align: center; padding: 40px 24px; color: var(--sub); font-size: 0
   <p style="margin-top: 8px; font-size: 0.8rem; opacity: 0.7;">カードにマウスを当てると名称と説明が表示されます</p>
 </header>
 
-<div class="controls">
+<div class="controls-top" id="controlsTop">
   <input type="text" class="search" id="searchBox" placeholder="🔍 用語を検索（例: フェード, カード, パララックス）">
+  <button class="tabs-toggle open" id="tabsToggle" aria-label="カテゴリを開閉">
+    カテゴリ <span class="tabs-toggle-arrow">▾</span>
+  </button>
+</div>
+<div class="tabs-wrap" id="tabsWrap">
   <div class="tabs" id="tabs">
     <button class="tab active" data-cat="all">すべて</button>
     <button class="tab" data-cat="layout">レイアウト</button>
@@ -1794,7 +1844,7 @@ footer { text-align: center; padding: 40px 24px; color: var(--sub); font-size: 0
     <button class="tab" data-cat="tech-lib">📚ライブラリ</button>
     <button class="tab" data-cat="tech-pattern">🧩実装パターン</button>
   </div>
-</div>
+</div><!-- /tabs-wrap -->
 
 <main>
 
@@ -4318,6 +4368,56 @@ tabs.forEach(tab => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 });
+
+// ─── タブ開閉制御 ───────────────────────────────
+const tabsWrap   = document.getElementById('tabsWrap');
+const tabsToggle = document.getElementById('tabsToggle');
+const controlsTop = document.getElementById('controlsTop');
+const siteHeader  = document.querySelector('header.site');
+let tabsOpen = true;
+
+function setTabs(open) {
+  tabsOpen = open;
+  tabsWrap.classList.toggle('collapsed', !open);
+  tabsToggle.classList.toggle('open', open);
+}
+
+// ─── PC / スマホ切り替え ──────────────────────────
+function isMobile() { return window.innerWidth <= 600; }
+
+function applyLayout() {
+  if (isMobile()) {
+    // スマホ：tabs-wrap は通常フロー（sticky解除）
+    tabsWrap.classList.remove('is-sticky');
+    tabsWrap.style.top = '';
+    headerObserver.observe(siteHeader);
+  } else {
+    // PC：tabs-wrap を検索バーの直下にsticky
+    tabsWrap.classList.add('is-sticky');
+    tabsWrap.style.top = controlsTop.offsetHeight + 'px';
+    setTabs(true); // PCは常に開いておく
+    headerObserver.unobserve(siteHeader);
+  }
+}
+
+// ─── スマホ：ヘッダー消えたらタブ折りたたむ ──────
+const headerObserver = new IntersectionObserver(([entry]) => {
+  if (!isMobile()) return;
+  setTabs(entry.isIntersecting); // 見えてる→開く、消えた→閉じる
+}, { threshold: 0 });
+
+// ─── カテゴリボタン（スマホのみ表示） ───────────
+tabsToggle.addEventListener('click', () => {
+  if (tabsOpen) {
+    setTabs(false);
+  } else {
+    // 開く→トップへスクロール（ヘッダーが見えてobserverが自動で開く）
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+});
+
+applyLayout();
+window.addEventListener('resize', applyLayout);
 </script>
 
 </body>
